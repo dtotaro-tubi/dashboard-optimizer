@@ -8,6 +8,7 @@ JSON ready for import.
 
 Usage:
     python optimize.py <dashboard-url> [--profile claude] [--output-dir ./output]
+    python optimize.py <dashboard-url> --publish
     python optimize.py <dashboard-url> --anthropic-key sk-ant-...
 """
 
@@ -46,6 +47,16 @@ def parse_args():
         "--anthropic-key",
         default=None,
         help="Anthropic API key (overrides ANTHROPIC_API_KEY env var)",
+    )
+    parser.add_argument(
+        "--publish",
+        action="store_true",
+        help="Publish the optimized dashboard as a new dashboard in Databricks",
+    )
+    parser.add_argument(
+        "--publish-suffix",
+        default=" (Optimized)",
+        help="Suffix appended to the display name when publishing (default: ' (Optimized)')",
     )
     return parser.parse_args()
 
@@ -472,6 +483,36 @@ def _remap_widget(widget: dict, remap: dict[str, str]) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Publish
+# ---------------------------------------------------------------------------
+
+def publish_dashboard(
+    host: str,
+    token: str,
+    optimized_dashboard: dict,
+    display_name: str,
+    suffix: str,
+) -> str:
+    """POST the optimized dashboard as a new Databricks dashboard. Returns the new URL."""
+    payload = dict(optimized_dashboard)
+    payload["display_name"] = display_name + suffix
+
+    # Strip read-only fields that the API rejects on create
+    for field in ("dashboard_id", "create_time", "update_time", "creator_user_name", "etag"):
+        payload.pop(field, None)
+
+    url = f"{host}/api/2.0/lakeview/dashboards"
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+
+    print(f"\nPublishing as \"{payload['display_name']}\" ...")
+    resp = requests.post(url, headers=headers, json=payload, timeout=30)
+    resp.raise_for_status()
+
+    new_id = resp.json().get("dashboard_id", "")
+    return f"{host}/dashboards/{new_id}"
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -547,6 +588,12 @@ def main():
         f"\nDone! Original datasets: {len(datasets)}, "
         f"Optimized: {len(datasets) - absorbed_total}"
     )
+
+    if args.publish:
+        new_url = publish_dashboard(
+            host, token, optimized_dashboard, display_name, args.publish_suffix
+        )
+        print(f"Published: {new_url}")
 
 
 if __name__ == "__main__":

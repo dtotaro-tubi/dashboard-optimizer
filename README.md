@@ -15,7 +15,7 @@ finds those patterns and proposes merges.
 ## Usage
 
 ```bash
-python3 optimize.py <dashboard-url> [--profile <profile>] [--output-dir ./output]
+python3 optimize.py <dashboard-url> [--profile <profile>] [--output-dir ./output] [--publish]
 ```
 
 **Examples:**
@@ -28,6 +28,13 @@ python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc1
 python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123" \
   --profile my-profile \
   --output-dir ./results
+
+# Publish the optimized dashboard directly to Databricks (creates a new dashboard)
+python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123" --publish
+
+# Publish with a custom suffix instead of the default " (Optimized)"
+python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123" \
+  --publish --publish-suffix " - Optimized v2"
 ```
 
 Or via the Claude Code slash command (when opened in this project):
@@ -106,12 +113,24 @@ WITH experiment_data AS (
 \`\`\`
 ```
 
-### Importing the optimized dashboard
+### Publishing the optimized dashboard
 
-1. Open your Databricks workspace
-2. Go to **Dashboards → New → Import from file**
-3. Upload `<dashboard-name>-optimized.json`
-4. Verify visualizations still reference the correct datasets
+Use `--publish` to create a new dashboard directly in Databricks. The new dashboard
+will be named `<original name> (Optimized)` and the original is left untouched.
+
+```bash
+python3 optimize.py "https://..." --publish
+# Published: https://your-workspace.cloud.databricks.com/dashboards/<new-id>
+```
+
+Or publish the saved JSON manually via the API:
+
+```bash
+curl -X POST "https://your-workspace.cloud.databricks.com/api/2.0/lakeview/dashboards" \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d @"output/<dashboard-name>-optimized.json"
+```
 
 ## How it works
 
