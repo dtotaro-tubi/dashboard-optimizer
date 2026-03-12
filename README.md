@@ -3,7 +3,7 @@
 Uses Claude to analyze a Databricks Lakeview (AI/BI) dashboard and identify
 redundant SQL logic across its datasets — shared CTEs, repeated table scans,
 duplicate filters — then proposes consolidated queries and outputs a modified
-dashboard JSON ready for re-import.
+dashboard JSON ready for import.
 
 ## Problem
 
@@ -22,36 +22,27 @@ Open this project in Claude Code and use the slash command:
 /optimize-dashboard https://your-workspace.cloud.databricks.com/dashboards/abc123
 ```
 
-To optimize and immediately publish the result as a new dashboard:
-
-```
-/optimize-dashboard https://your-workspace.cloud.databricks.com/dashboards/abc123 --publish
-```
-
 ### Via CLI
 
 ```bash
-python3 optimize.py <dashboard-url> [--profile <profile>] [--output-dir ./output] [--publish]
+python3 optimize.py <dashboard-url> [--profile <profile>] [--output-dir ./output]
 ```
 
 ```bash
-# Optimize and write output files
+# Use the default [claude] profile from ~/.databrickscfg
 python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123"
 
-# Optimize and publish directly to Databricks (creates a new dashboard)
-python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123" --publish
-
-# Custom name suffix (default: " (Optimized)")
-python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123" \
-  --publish --publish-suffix " - Optimized v2"
-
-# Skip analysis and publish an already-generated JSON file directly
-python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123" \
-  --publish-only "output/My Dashboard-optimized.json"
-
-# Different profile or output directory
+# Specify a different profile or output directory
 python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123" \
   --profile my-profile --output-dir ./results
+```
+
+All common Databricks dashboard URL formats are supported:
+
+```
+https://<workspace>/dashboards/<id>
+https://<workspace>/dashboardsv3/<id>/published
+https://<workspace>/sql/dashboardsv3/<id>/pages/<page-id>
 ```
 
 ## Setup
@@ -122,16 +113,6 @@ WITH experiment_data AS (
 ),
 ...
 \`\`\`
-```
-
-### Publishing
-
-Use `--publish` to create a new dashboard directly in Databricks. The new dashboard
-is named `<original name> (Optimized)` — the original is always left untouched.
-
-```
-/optimize-dashboard https://... --publish
-# Published: https://your-workspace.cloud.databricks.com/dashboards/<new-id>
 ```
 
 ## How it works
