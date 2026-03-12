@@ -179,6 +179,26 @@ Be conservative: only merge queries where the consolidation is safe and produces
 identical results. Do not merge queries with fundamentally different filters or
 grain unless they can be cleanly separated with a WHERE clause.
 
+CRITICAL: Before proposing any merge, verify that all datasets being merged produce
+output with the same column names and semantics (same final SELECT schema). If the
+datasets output different columns or different row shapes, they CANNOT be merged —
+even if they share intermediate CTEs. Widgets are bound to specific column names
+from each dataset; merging queries with different output schemas will break the dashboard.
+
+If two datasets share CTEs but differ in their final SELECT output, do NOT merge them.
+Instead, list them in unchanged_datasets and explain that they have incompatible output schemas.
+
+IMPORTANT Databricks SQL rules for consolidated_sql:
+- Window functions are NOT allowed inside HAVING clauses. If you need to filter based on a window function result (e.g. filtering rows where a percentage > threshold), compute the window function in a subquery or inner CTE first, then filter with WHERE in an outer query.
+  Bad:  HAVING count(*) / sum(count(*)) OVER() > 0.01
+  Good: Wrap in a subquery: SELECT ... FROM (SELECT ..., count(*) / sum(count(*)) OVER() AS pct FROM ...) WHERE pct > 0.01
+
+IMPORTANT formatting rules for consolidated_sql:
+- Do NOT use -- line comments anywhere in the SQL. They are unsafe when queries are stored as single lines.
+- If you need to add a comment, use /* block comment */ syntax instead.
+- Write each clause (WITH, SELECT, FROM, WHERE, GROUP BY, ORDER BY, etc.) on its own line.
+- Each CTE definition should start on a new line.
+
 Structure your response using these XML tags:
 <summary>Brief overview of findings</summary>
 <optimizations>
@@ -433,13 +453,12 @@ def generate_optimized_json(
             # This dataset is absorbed — skip it
             continue
         if name in primary_sqls:
-            # Update the SQL for the primary dataset
+            # Update the SQL for the primary dataset.
+            # Databricks concatenates queryLines without a separator, so each
+            # line must carry its own trailing newline.
             new_sql = primary_sqls[name]
             ds = dict(ds)
-            ds["queryLines"] = new_sql.splitlines(keepends=False)
-            # Add empty string at end to match Databricks format if needed
-            if ds["queryLines"] and ds["queryLines"][-1] != "":
-                ds["queryLines"].append("")
+            ds["queryLines"] = [line + "\n" for line in new_sql.splitlines()]
         new_datasets.append(ds)
 
     result["datasets"] = new_datasets
@@ -533,14 +552,10 @@ def main():
     # Generate and write optimized JSON
     optimized_serialized = generate_optimized_json(serialized, datasets, optimizations)
 
-    optimized_dashboard = dict(dashboard_json)
-    optimized_dashboard["serialized_dashboard"] = json.dumps(
-        optimized_serialized, indent=2
-    )
-
-    json_path = output_dir / f"{safe_name}-optimized.json"
+    # Write just the serialized_dashboard content as .lvdash.json (Databricks import format)
+    json_path = output_dir / f"{safe_name}-optimized.lvdash.json"
     json_path.write_text(
-        json.dumps(optimized_dashboard, indent=2), encoding="utf-8"
+        json.dumps(optimized_serialized, indent=2), encoding="utf-8"
     )
     print(f"Optimized dashboard JSON written to: {json_path}")
 

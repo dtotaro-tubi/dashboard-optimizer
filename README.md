@@ -72,7 +72,7 @@ Two files are written to `--output-dir` (default: `./output`):
 | File | Description |
 |------|-------------|
 | `<dashboard-name>-report.md` | Human-readable analysis with proposed SQL |
-| `<dashboard-name>-optimized.json` | Modified dashboard JSON, importable via Databricks UI |
+| `<dashboard-name>-optimized.lvdash.json` | Modified dashboard JSON, importable via Databricks UI |
 
 ### Example report
 
