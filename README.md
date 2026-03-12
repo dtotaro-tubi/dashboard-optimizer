@@ -52,7 +52,8 @@ pip install -r requirements.txt
 ```
 
 Credentials are read from `~/.databrickscfg`. The target profile needs at least
-read access to the Lakeview Dashboards API.
+read access to the Lakeview Dashboards API. Generate a personal access token in
+the Databricks UI under **Settings → Developer → Access tokens**.
 
 ```ini
 # ~/.databrickscfg
