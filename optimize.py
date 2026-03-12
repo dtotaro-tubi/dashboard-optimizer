@@ -192,6 +192,7 @@ IMPORTANT Databricks SQL rules for consolidated_sql:
 - Window functions are NOT allowed inside HAVING clauses. If you need to filter based on a window function result (e.g. filtering rows where a percentage > threshold), compute the window function in a subquery or inner CTE first, then filter with WHERE in an outer query.
   Bad:  HAVING count(*) / sum(count(*)) OVER() > 0.01
   Good: Wrap in a subquery: SELECT ... FROM (SELECT ..., count(*) / sum(count(*)) OVER() AS pct FROM ...) WHERE pct > 0.01
+- Do NOT use GROUPING SETS to merge multiple aggregation dimensions into one query. GROUPING SETS cause window functions to compute their denominators across all grouping combinations instead of within each dimension, producing incorrect results. Instead, write each aggregation dimension as its own CTE (e.g. overall_agg, by_type_agg, by_genre_agg) and UNION ALL them at the end. Each CTE computes its own window functions independently, ensuring correct results.
 
 IMPORTANT formatting rules for consolidated_sql:
 - Do NOT use -- line comments anywhere in the SQL. They are unsafe when queries are stored as single lines.
@@ -434,16 +435,28 @@ def generate_optimized_json(
 
     result = copy.deepcopy(serialized)
 
+    # Build a displayName -> name lookup so we tolerate Claude using displayNames
+    display_to_name = {
+        ds.get("displayName", ""): ds.get("name", "")
+        for ds in datasets
+    }
+
+    def resolve(identifier: str) -> str:
+        """Return the canonical hash name, resolving displayName if needed."""
+        if identifier in display_to_name:
+            return display_to_name[identifier]
+        return identifier
+
     # Build a mapping: absorbed_name -> primary_name
     remap: dict[str, str] = {}
     primary_sqls: dict[str, str] = {}
 
     for opt in optimizations:
-        primary = opt["primary_dataset"]
+        primary = resolve(opt["primary_dataset"])
         sql = opt["consolidated_sql"]
         primary_sqls[primary] = sql
         for absorbed in opt["absorbed_datasets"]:
-            remap[absorbed] = primary
+            remap[resolve(absorbed)] = primary
 
     # Update datasets list
     new_datasets = []
