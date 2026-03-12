@@ -108,7 +108,7 @@ aggregations and can be consolidated with shared CTEs at the top.
 \`\`\`sql
 WITH experiment_data AS (
   SELECT DISTINCT device_id, experiment__parameter_value AS cohort, ...
-  FROM tubidw.experiment_byuser
+  FROM your_catalog.your_schema.experiment_byuser
   WHERE experiment__name IN ('android_...', 'ios_...')
 ),
 ...

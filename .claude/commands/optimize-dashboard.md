@@ -15,7 +15,7 @@ The user invoked this command with: $ARGUMENTS
 1. Run the optimizer:
 
 ```
-python3 /Users/dtotaro/Code/claude/dashboard-optimizer/optimize.py $ARGUMENTS
+python3 optimize.py $ARGUMENTS
 ```
 
 2. After it completes, summarize:
