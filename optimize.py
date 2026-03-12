@@ -98,16 +98,17 @@ def parse_dashboard_id(url: str) -> str:
     Handles:
       - https://<host>/dashboards/<id>
       - https://<host>/dashboards/folder/.../<id>
+      - https://<host>/dashboardsv3/<id>/published?...
     """
-    # Match the last path segment after /dashboards/
-    match = re.search(r"/dashboards/(?:.+/)?([a-f0-9]+)$", url.rstrip("/"))
-    if not match:
-        # Fallback: just take the last path segment
-        last = url.rstrip("/").split("/")[-1]
-        if re.match(r"^[a-f0-9]{20,}$", last):
-            return last
-        sys.exit(f"ERROR: Cannot parse dashboard ID from URL: {url}")
-    return match.group(1)
+    # Strip query string before parsing
+    path = url.split("?")[0].rstrip("/")
+
+    # Match a hex ID segment (20+ chars) anywhere in the path
+    matches = re.findall(r"/([a-f0-9]{20,})(?:/|$)", path)
+    if matches:
+        return matches[0]
+
+    sys.exit(f"ERROR: Cannot parse dashboard ID from URL: {url}")
 
 
 def fetch_dashboard(host: str, token: str, dashboard_id: str) -> dict:
