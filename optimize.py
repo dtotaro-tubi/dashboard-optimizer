@@ -58,6 +58,12 @@ def parse_args():
         default=" (Optimized)",
         help="Suffix appended to the display name when publishing (default: ' (Optimized)')",
     )
+    parser.add_argument(
+        "--publish-only",
+        metavar="JSON_FILE",
+        default=None,
+        help="Skip analysis and publish an existing optimized JSON file directly",
+    )
     return parser.parse_args()
 
 
@@ -527,6 +533,17 @@ def main():
 
     # Load credentials
     host, token = load_databricks_config(args.profile)
+
+    # --publish-only: skip analysis, publish an existing JSON file directly
+    if args.publish_only:
+        json_file = Path(args.publish_only)
+        if not json_file.exists():
+            sys.exit(f"ERROR: File not found: {json_file}")
+        optimized_dashboard = json.loads(json_file.read_text(encoding="utf-8"))
+        display_name = optimized_dashboard.get("display_name", json_file.stem)
+        new_url = publish_dashboard(host, token, optimized_dashboard, display_name, args.publish_suffix)
+        print(f"Published: {new_url}")
+        return
 
     # Parse dashboard ID
     dashboard_id = parse_dashboard_id(args.dashboard_url)

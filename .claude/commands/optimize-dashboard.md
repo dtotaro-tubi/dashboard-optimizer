@@ -1,6 +1,6 @@
 ---
 description: Optimize a Databricks Lakeview dashboard's queries using Claude
-argument-hint: <dashboard-url> [--profile <profile>] [--output-dir <dir>] [--publish]
+argument-hint: <dashboard-url> [--profile <profile>] [--output-dir <dir>] [--publish] [--publish-only <json-file>]
 allowed-tools: Bash
 ---
 

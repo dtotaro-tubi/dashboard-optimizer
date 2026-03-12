@@ -45,6 +45,10 @@ python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc1
 python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123" \
   --publish --publish-suffix " - Optimized v2"
 
+# Skip analysis and publish an already-generated JSON file directly
+python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123" \
+  --publish-only "output/My Dashboard-optimized.json"
+
 # Different profile or output directory
 python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123" \
   --profile my-profile --output-dir ./results
