@@ -14,33 +14,40 @@ finds those patterns and proposes merges.
 
 ## Usage
 
+### Via Claude Code (recommended)
+
+Open this project in Claude Code and use the slash command:
+
+```
+/optimize-dashboard https://your-workspace.cloud.databricks.com/dashboards/abc123
+```
+
+To optimize and immediately publish the result as a new dashboard:
+
+```
+/optimize-dashboard https://your-workspace.cloud.databricks.com/dashboards/abc123 --publish
+```
+
+### Via CLI
+
 ```bash
 python3 optimize.py <dashboard-url> [--profile <profile>] [--output-dir ./output] [--publish]
 ```
 
-**Examples:**
-
 ```bash
-# Use the default [claude] profile from ~/.databrickscfg
+# Optimize and write output files
 python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123"
 
-# Specify a different profile and output directory
-python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123" \
-  --profile my-profile \
-  --output-dir ./results
-
-# Publish the optimized dashboard directly to Databricks (creates a new dashboard)
+# Optimize and publish directly to Databricks (creates a new dashboard)
 python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123" --publish
 
-# Publish with a custom suffix instead of the default " (Optimized)"
+# Custom name suffix (default: " (Optimized)")
 python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123" \
   --publish --publish-suffix " - Optimized v2"
-```
 
-Or via the Claude Code slash command (when opened in this project):
-
-```
-/optimize-dashboard https://your-workspace.cloud.databricks.com/dashboards/abc123
+# Different profile or output directory
+python3 optimize.py "https://your-workspace.cloud.databricks.com/dashboards/abc123" \
+  --profile my-profile --output-dir ./results
 ```
 
 ## Setup
@@ -113,23 +120,14 @@ WITH experiment_data AS (
 \`\`\`
 ```
 
-### Publishing the optimized dashboard
+### Publishing
 
 Use `--publish` to create a new dashboard directly in Databricks. The new dashboard
-will be named `<original name> (Optimized)` and the original is left untouched.
+is named `<original name> (Optimized)` — the original is always left untouched.
 
-```bash
-python3 optimize.py "https://..." --publish
-# Published: https://your-workspace.cloud.databricks.com/dashboards/<new-id>
 ```
-
-Or publish the saved JSON manually via the API:
-
-```bash
-curl -X POST "https://your-workspace.cloud.databricks.com/api/2.0/lakeview/dashboards" \
-  -H "Authorization: Bearer <token>" \
-  -H "Content-Type: application/json" \
-  -d @"output/<dashboard-name>-optimized.json"
+/optimize-dashboard https://... --publish
+# Published: https://your-workspace.cloud.databricks.com/dashboards/<new-id>
 ```
 
 ## How it works
