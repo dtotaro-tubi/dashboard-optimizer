@@ -234,64 +234,101 @@ def build_analysis_prompt(datasets: list[dict]) -> str:
     return "".join(lines)
 
 
+# Default ordered fallback list for Bedrock. Org-level AWS service control
+# policies sometimes deny access to newer models, so the tool tries Sonnet
+# first and falls back to Haiku to stay usable in restricted environments.
+BEDROCK_MODEL_FALLBACKS = [
+    "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+    "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+]
+
+
 def _make_client(api_key: str | None):
     """
-    Return an Anthropic client.
+    Return (client, model_candidates) tuple.
 
     When CLAUDE_CODE_USE_BEDROCK=1 the environment uses AWS Bedrock for
     inference. Otherwise use the standard Anthropic API (api_key can be
     passed explicitly or resolved from ANTHROPIC_API_KEY).
     """
     if os.environ.get("CLAUDE_CODE_USE_BEDROCK") == "1":
-        return anthropic.AnthropicBedrock(), _bedrock_model()
+        return anthropic.AnthropicBedrock(), _bedrock_model_candidates()
     if api_key:
-        return anthropic.Anthropic(api_key=api_key), "claude-opus-4-6"
-    return anthropic.Anthropic(), "claude-opus-4-6"
+        return anthropic.Anthropic(api_key=api_key), ["claude-opus-4-6"]
+    return anthropic.Anthropic(), ["claude-opus-4-6"]
 
 
-def _bedrock_model() -> str:
-    """Return the Bedrock model ID to use."""
-    return os.environ.get(
-        "BEDROCK_MODEL",
-        "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
-    )
+def _bedrock_model_candidates() -> list[str]:
+    """
+    Return an ordered list of Bedrock model IDs to try.
+
+    An explicit BEDROCK_MODEL override is respected verbatim (no fallback);
+    otherwise the default fallback list is returned.
+    """
+    override = os.environ.get("BEDROCK_MODEL")
+    if override:
+        return [override]
+    return list(BEDROCK_MODEL_FALLBACKS)
 
 
 def call_claude(datasets: list[dict], api_key: str | None = None) -> str:
     """Call Claude to analyze datasets. Returns the full response text."""
-    client, model = _make_client(api_key)
+    client, candidates = _make_client(api_key)
 
     prompt = build_analysis_prompt(datasets)
     use_bedrock = os.environ.get("CLAUDE_CODE_USE_BEDROCK") == "1"
-    print(f"Sending {len(datasets)} datasets to Claude ({model}) for analysis ...")
 
-    full_response = []
+    last_error: Exception | None = None
+    for i, model in enumerate(candidates):
+        print(f"Sending {len(datasets)} datasets to Claude ({model}) for analysis ...")
 
-    # Bedrock models may not support adaptive thinking; use standard params
-    create_kwargs: dict = dict(
-        model=model,
-        max_tokens=16000,
-        system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": prompt}],
+        # Bedrock models may not support adaptive thinking; use standard params
+        create_kwargs: dict = dict(
+            model=model,
+            max_tokens=16000,
+            system=SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        if not use_bedrock:
+            create_kwargs["thinking"] = {"type": "adaptive"}
+
+        try:
+            full_response = []
+            with client.messages.stream(**create_kwargs) as stream:
+                for event in stream:
+                    if (
+                        event.type == "content_block_delta"
+                        and hasattr(event.delta, "type")
+                        and event.delta.type == "text_delta"
+                    ):
+                        chunk = event.delta.text
+                        full_response.append(chunk)
+                        print(chunk, end="", flush=True)
+
+                stream.get_final_message()
+
+            print("\n")  # newline after streaming
+            return "".join(full_response)
+        except (anthropic.PermissionDeniedError, anthropic.NotFoundError) as e:
+            last_error = e
+            remaining = candidates[i + 1:]
+            print(f"\n  Model '{model}' not available: {type(e).__name__}")
+            if remaining:
+                print(f"  Falling back to next candidate ...")
+                continue
+            break
+
+    sys.exit(
+        "\n".join([
+            "",
+            "ERROR: No available Bedrock model succeeded.",
+            f"  Last error: {last_error}",
+            "",
+            "  Your AWS role may not have access to any of the default models.",
+            "  Set BEDROCK_MODEL to one your role can invoke, e.g.:",
+            "    export BEDROCK_MODEL=us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        ])
     )
-    if not use_bedrock:
-        create_kwargs["thinking"] = {"type": "adaptive"}
-
-    with client.messages.stream(**create_kwargs) as stream:
-        for event in stream:
-            if (
-                event.type == "content_block_delta"
-                and hasattr(event.delta, "type")
-                and event.delta.type == "text_delta"
-            ):
-                chunk = event.delta.text
-                full_response.append(chunk)
-                print(chunk, end="", flush=True)
-
-        stream.get_final_message()
-
-    print("\n")  # newline after streaming
-    return "".join(full_response)
 
 
 # ---------------------------------------------------------------------------
@@ -334,7 +371,11 @@ def parse_optimizations(claude_response: str) -> list[dict]:
         consolidated_sql = re.sub(r"^```(?:sql)?\n?", "", consolidated_sql)
         consolidated_sql = re.sub(r"\n?```$", "", consolidated_sql).strip()
 
-        if primary and consolidated_sql:
+        # Skip if the SQL is just a placeholder comment (no real SQL statements)
+        sql_has_content = bool(
+            re.search(r'\b(SELECT|WITH|INSERT|UPDATE|DELETE)\b', consolidated_sql, re.IGNORECASE)
+        )
+        if primary and consolidated_sql and sql_has_content:
             optimizations.append(
                 {
                     "datasets_involved": datasets_involved,

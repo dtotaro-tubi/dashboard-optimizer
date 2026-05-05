@@ -66,6 +66,17 @@ token = dapi...
 inside Claude Code on AWS Bedrock, it auto-detects `CLAUDE_CODE_USE_BEDROCK=1`
 and uses `AnthropicBedrock()` instead — no extra config needed.
 
+**Bedrock model selection:** When running on Bedrock, the tool tries a short
+ordered list of models (Sonnet 4.5 → Haiku 4.5) and uses the first one your
+AWS role can invoke. If your org's service control policy denies all of them,
+override the choice with the `BEDROCK_MODEL` environment variable:
+
+```bash
+export BEDROCK_MODEL=us.anthropic.claude-haiku-4-5-20251001-v1:0
+```
+
+When `BEDROCK_MODEL` is set, it's used verbatim and no fallback is attempted.
+
 ## Output
 
 Two files are written to `--output-dir` (default: `./output`):
